@@ -13,8 +13,10 @@ void actuatorsInit();
 void tapClose(int tap);
 void tapsCloseAll();
 
-// Open tap, hold it open holdMs (at least TAP_STOP_MS), close, rest TAP_STOP_MS
-void tapPour(int tap, unsigned long holdMs);
+// Open tap, hold it open holdMs (at least TAP_STOP_MS), close, rest TAP_STOP_MS.
+// stopOnButton: a button press (or long press) ends the hold early.
+// Returns how long the tap was held open (ms, after the open stroke).
+unsigned long tapPour(int tap, unsigned long holdMs, bool stopOnButton = false);
 
 // All tap motors off (no movement, tap stays where it is)
 void tapsOff();

@@ -39,6 +39,7 @@
 #include "Actuators.h"
 #include "log.h"
 #include "Route.h"
+#include "Button.h"
 #include <avr/wdt.h>
 
 // One move. kind: 'G' = gantry, 'D' = dispenser, 'A' = both
@@ -220,6 +221,7 @@ void printHelp() {
   Serial.println(F("               servo step S1:3000:5 = hold 3 s, then 5 burps"));
   Serial.println(F("BURP n [c] [ms] pump servo n c times (default 3 x 250 ms), no gantry move"));
   Serial.println(F("MK             repeat the last drink"));
+  Serial.println(F("Button         during MK: press = next ingredient, hold 1.5 s = abort; idle: 3 presses = DEMO"));
   Serial.println(F("PR             go to the present position (ready)"));
   Serial.println(F("DEMO           light show: dispensers + gantry move, no taps, back to idle"));
   Serial.println(F("PATH x y       show the route a move to x,y would take (no move)"));
@@ -271,6 +273,7 @@ void onMove(bool gantryMoving, bool dispenserMoving) {
     leds.startGantryChase();
   }
   leds.update();
+  buttonUpdate();   // long press = abort after the move; a press stops DEMO
 }
 
 // Slot (1..TAP_COUNT) dispenser unit is parked at, or 0 if between slots
@@ -322,7 +325,7 @@ bool moveWithLeds(long x, long y, const DPos& d, const Rgb& color) {
   leds.stop();
 
   if (dispenser) {
-    delay(SETTLE_MS);   // let the liquid settle
+    buttonDelay(SETTLE_MS);   // let the liquid settle
   }
   return true;
 }
@@ -384,13 +387,26 @@ bool routedMove(long x, long y, const DPos& d, const Rgb& color) {
 
 // One liqueur pour at a servo station: forward, hold, back, burp strokes,
 // refill wait. LEDs blue meanwhile. Returns false if a key stopped the burps.
-static bool servoPour(int sv, unsigned long holdMs, int burps) {
+// stopOnButton: a button press ends the hold early and skips the burps;
+// *skippedMs (if given) is then the hold time so far, else -1.
+static bool servoPour(int sv, unsigned long holdMs, int burps,
+                      bool stopOnButton = false, long* skippedMs = nullptr) {
   leds.fill(COLOR_SERVO);
   servoRun(sv, SERVO_RUN_MS, false);           // forward, then disabled
-  delay(holdMs);
+  const unsigned long t0 = millis();
+  bool skipped = false;
+  if (stopOnButton) {
+    skipped = buttonHold(holdMs);   // a press ends the hold now
+  } else {
+    delay(holdMs);
+  }
+  const unsigned long held = millis() - t0;
   servoRun(sv, -(long)SERVO_RUN_MS, false);    // back, then disabled
+  if (skippedMs) {
+    *skippedMs = skipped ? (long)held : -1;
+  }
   bool ok = true;
-  if (burps > 0) {
+  if (burps > 0 && !skipped) {
     ok = servoBurp(sv, burps, SERVO_BURP_MS);
     if (ok) {
       delay(SERVO_REFILL_WAIT_MS);             // chamber refills, glass still there
@@ -682,6 +698,8 @@ void makeDrink(const String& stepsText) {
     Serial.read();
   }
   LOGF("MK: %d steps. Any key stops after the current step, X stops a move.\n", n);
+  Serial.println(F("MK: button press = next ingredient, long press = abort"));
+  buttonClear();
 
   for (int i = 0; i < n; i++) {
     const DrinkStep& st = steps[i];
@@ -691,20 +709,39 @@ void makeDrink(const String& stepsText) {
            SERVO_GANTRY_X[st.n - 1], SERVO_GANTRY_Y[st.n - 1], st.ms, st.burps);
       const DPos ahead = lookAhead(steps, i + 1, n);
       ok = goToServo(st.n, &ahead);
-      if (ok) {
-        delay(SERVO_SETTLE_MS);
-        servoPour(st.n, (unsigned long)st.ms, st.burps);   // a key is seen just below
+      if (ok && !buttonLongPress()) {
+        buttonDelay(SERVO_SETTLE_MS);
+        buttonClear();     // presses during the move don't count
+        long skipped;
+        servoPour(st.n, (unsigned long)st.ms, st.burps, true, &skipped);   // a key is seen just below
+        if (skipped >= 0) {
+          LOGF("EVENT SKIP S%d %ld\n", st.n, skipped);
+        }
       }
     } else {
       LOGF("MK step %d/%d: tap %d at %ld,%ld dispenser %d d=%ld pour %ld ms\n", i + 1, n, st.n,
            TAP_GANTRY_X[st.n - 1], TAP_GANTRY_Y[st.n - 1], tapUnit(st.n) + 1, tapPos(st.n), st.ms);
       const DPos ahead = lookAhead(steps, i + 1, n);   // other dispensers get ready
       ok = goToTap(st.n, &ahead);
-      if (ok) {
+      if (ok && !buttonLongPress()) {
+        buttonClear();     // presses during the move don't count
         leds.fill(COLOR_DL_POUR);
-        tapPour(st.n, (unsigned long)st.ms);         // open, hold, close, rest
+        const unsigned long held = tapPour(st.n, (unsigned long)st.ms, true);   // open, hold, close, rest
         leds.stop();
+        if (held + 20 < (unsigned long)st.ms) {     // the button ended it early
+          LOGF("EVENT SKIP T%d %lu\n", st.n, held);
+        }
       }
+    }
+    // Long press = abort. A press that is still down after a skip may
+    // turn into one: wait for it to be released (at most BUTTON_LONG_MS).
+    if (ok && (buttonLongPress() || (buttonIsDown() && buttonWaitRelease()))) {
+      dispensersSafe();
+      Serial.println(F("EVENT ABORT"));
+      LOGF("MK stopped by button (long press) at step %d/%d (taps closed, servos off)\n", i + 1, n);
+      buttonClear();
+      goToPresent();
+      return;
     }
     if (!ok) {
       dispensersSafe();
@@ -731,15 +768,17 @@ void makeDrink(const String& stepsText) {
 }
 
 // ---------- Demo show ----------
-// Wait ms with the lights running. Returns true if a key was pressed.
+// Wait ms with the lights running. Returns true if a key or the button
+// was pressed (also a press during the move before it).
 static bool demoWait(unsigned long ms) {
   const unsigned long t0 = millis();
-  while (millis() - t0 < ms) {
+  do {
     leds.update();
-    if (Serial.available()) {
+    buttonUpdate();
+    if (Serial.available() || buttonTakePress()) {
       return true;
     }
-  }
+  } while (millis() - t0 < ms);
   return false;
 }
 
@@ -754,8 +793,9 @@ void runDemo() {
     Serial.read();
   }
   const int nPoints = sizeof(DEMO_POINTS) / sizeof(DEMO_POINTS[0]);
-  LOGF("DEMO: %d moves x %d. No taps or servos. Any key stops after the current move.\n",
+  LOGF("DEMO: %d moves x %d. No taps or servos. Any key or button press stops after the current move.\n",
        nPoints, DEMO_ROUNDS);
+  buttonClear();
   demoMode = true;
   leds.startRainbow();
   bool ok = true;
@@ -801,33 +841,21 @@ void runDemo() {
 }
 
 // ---------- Button ----------
-// Counts quick presses; BUTTON_GAP_MS after the last press it sends
-// "EVENT BUTTON n" (n = 1..BUTTON_MAX_PRESSES) for the app.
-void buttonUpdate() {
-  if (!BUTTON_ENABLED) {
+// Idle: triple press = DEMO (runs here, no phone needed). One or two
+// presses do nothing, so a stray press is harmless. During MK and DEMO
+// the button is read by those commands (see Button.h).
+static void runLine(String line);
+
+static void buttonIdle() {
+  buttonUpdate();
+  const int n = buttonTakeCount();
+  if (n == 0) {
     return;
   }
-  static bool stable = false;           // true = pressed
-  static bool lastRead = false;
-  static unsigned long changedAt = 0;
-  static unsigned long lastPressAt = 0;
-  static int presses = 0;
-  const unsigned long now = millis();
-  const bool down = digitalRead(BUTTON_PIN) == LOW;
-  if (down != lastRead) {
-    lastRead = down;
-    changedAt = now;
-  }
-  if (down != stable && now - changedAt >= BUTTON_DEBOUNCE_MS) {
-    stable = down;
-    if (stable) {                       // a new press
-      if (presses < BUTTON_MAX_PRESSES) presses++;
-      lastPressAt = now;
-    }
-  }
-  if (presses > 0 && !stable && now - lastPressAt >= BUTTON_GAP_MS) {
-    LOGF("EVENT BUTTON %d\n", presses);
-    presses = 0;
+  LOGF("button: %d press%s\n", n, n == 1 ? "" : "es");
+  if (n == 3) {
+    Serial.println(F("EVENT DEMO"));
+    runLine("DEMO");
   }
 }
 
@@ -1216,9 +1244,7 @@ void setup() {
   checkDuplicatePins();
   keepoutCheckStations();
 
-  if (BUTTON_ENABLED) {
-    pinMode(BUTTON_PIN, INPUT_PULLUP);
-  }
+  buttonInit();
   bootStep(F("taps off, servos disabled"));
   actuatorsInit();  // tap motors off, servos disabled (no pulses)
   bootStep(F("leds"));
@@ -1296,8 +1322,28 @@ void goIdle(const __FlashStringHelper* why) {
   printStatusLine(nullptr);
 }
 
+static unsigned long lastActivity = 0;
+
+// Run one command line with the busy/DONE/ERR status lines around it
+// (from serial/BLE, or "DEMO" from a triple press)
+static void runLine(String line) {
+  idleNow = false;
+  lastCmd = line;
+  printStatusLine("busy");
+  dualSerial.resetError();
+  handleCommand(line);        // any move turns the drivers back on
+  lastFailed = dualSerial.errorSeen();
+  if (lastFailed) {
+    LOGF("ERR %s %s\n", line.c_str(), dualSerial.errorText());
+  } else {
+    LOGF("DONE %s\n", line.c_str());
+  }
+  printStatusLine(nullptr);
+  buttonClear();              // presses during the command don't count as idle presses
+  lastActivity = millis();    // after the command (and its motion) ends
+}
+
 void loop() {
-  static unsigned long lastActivity = millis();
   if (Serial.available()) {
     String line = Serial.readStringUntil('\n');
     if (line.length() > 0) {
@@ -1308,19 +1354,7 @@ void loop() {
         printStatusLine(nullptr);   // status only: no state change
         return;
       }
-      idleNow = false;
-      lastCmd = line;
-      printStatusLine("busy");
-      dualSerial.resetError();
-      handleCommand(line);        // any move turns the drivers back on
-      lastFailed = dualSerial.errorSeen();
-      if (lastFailed) {
-        LOGF("ERR %s %s\n", line.c_str(), dualSerial.errorText());
-      } else {
-        LOGF("DONE %s\n", line.c_str());
-      }
-      printStatusLine(nullptr);
-      lastActivity = millis();    // after the command (and its motion) ends
+      runLine(line);
     }
   }
   if (IDLE_TIMEOUT_MS > 0 && !idleNow && millis() - lastActivity >= (unsigned long)IDLE_TIMEOUT_MS) {
@@ -1328,5 +1362,5 @@ void loop() {
   }
   leds.update();   // idle glow
   fanUpdate();     // fan off FAN_OFF_DELAY_MS after the motors went off
-  buttonUpdate();  // EVENT BUTTON n for the app
+  buttonIdle();    // triple press = DEMO
 }

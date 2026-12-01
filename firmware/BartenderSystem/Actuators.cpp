@@ -2,6 +2,7 @@
 #include <Servo.h>
 #include "Actuators.h"
 #include "log.h"
+#include "Button.h"
 
 static Servo servos[SERVO_COUNT];
 
@@ -21,7 +22,7 @@ void tapClose(int tap) {
     }
     int m = tap - 1;
     motorCCW(m);
-    delay(TAP_CLOSE_MS);
+    buttonDelay(TAP_CLOSE_MS);
     motorOff(m);
 }
 
@@ -35,19 +36,27 @@ void tapsCloseAll() {
     }
 }
 
-void tapPour(int tap, unsigned long holdMs) {
+unsigned long tapPour(int tap, unsigned long holdMs, bool stopOnButton) {
     if (!validTap(tap)) {
-        return;
+        return 0;
     }
     int m = tap - 1;
     LOGF("Tap %d: open\n", tap);
     motorCW(m);
-    delay(TAP_OPEN_MS);
+    buttonDelay(TAP_OPEN_MS);
     motorOff(m);
-    delay(max((unsigned long)TAP_STOP_MS, holdMs));
+    const unsigned long t0 = millis();
+    const unsigned long hold = max((unsigned long)TAP_STOP_MS, holdMs);
+    if (stopOnButton) {
+        buttonHold(hold);   // a press ends it now
+    } else {
+        buttonDelay(hold);
+    }
+    const unsigned long held = millis() - t0;
     LOGF("Tap %d: close\n", tap);
     tapClose(tap);
-    delay(TAP_STOP_MS);
+    buttonDelay(TAP_STOP_MS);
+    return held;
 }
 
 void tapsOff() {
@@ -121,7 +130,7 @@ void servoRun(int servo, long ms, bool stopOnKey) {
     if (stopOnKey) {
         waitOrKey(labs(ms));
     } else {
-        delay(labs(ms));
+        buttonDelay(labs(ms));
     }
     servoDisable(servo);
     LOGF("Servo %d: disabled\n", servo);
