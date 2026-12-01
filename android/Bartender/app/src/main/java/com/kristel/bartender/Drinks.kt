@@ -1,19 +1,23 @@
 package com.kristel.bartender
 
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.graphics.Color
 
-/** Everything the robot can pour. Which station holds which liquid is set on the System setup screen. */
-enum class Liquid(val label: String, val isSpirit: Boolean) {
-    GIN("Gin", true),
-    VODKA("Vodka", true),
-    WHITE_RUM("White rum", true),
-    BRANDY("Brandy", true),
-    TONIC("Tonic water", false),
-    COLA("Cola", false),
-    GINGER_BEER("Ginger beer", false),
-    CRANBERRY("Cranberry juice", false),
-    ORANGE_JUICE("Orange juice", false),
-    LIME_CORDIAL("Lime cordial", false),
+/**
+ * Everything the robot can pour. Which station holds which liquid is set on the System setup screen.
+ * [color] is the slot colour from the menu page, used for the glass drawings.
+ */
+enum class Liquid(val label: String, val isSpirit: Boolean, val color: Color) {
+    GIN("Gin", true, Color(0xFF7FB8A8)),
+    VODKA("Vodka", true, Color(0xFFB8C4CC)),
+    WHITE_RUM("White rum", true, Color(0xFFE3D2A6)),
+    BRANDY("Brandy", true, Color(0xFFB0703A)),
+    TONIC("Tonic water", false, Color(0xFFCFE6EE)),
+    COLA("Cola", false, Color(0xFF4A2A1E)),
+    GINGER_BEER("Ginger beer", false, Color(0xFFD9B25A)),
+    CRANBERRY("Cranberry juice", false, Color(0xFFB7324A)),
+    ORANGE_JUICE("Orange juice", false, Color(0xFFF2A23A)),
+    LIME_CORDIAL("Lime cordial", false, Color(0xFF9CC94A)),
 }
 
 /**

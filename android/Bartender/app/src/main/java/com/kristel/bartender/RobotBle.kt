@@ -14,6 +14,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
@@ -69,14 +70,41 @@ object RobotBle {
     private var writing = false
     private val rxBuffer = StringBuilder()
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private lateinit var prefs: SharedPreferences
+
+    /** True after the user pressed Disconnect: don't reconnect by ourselves until they connect again. */
+    private var userDisconnected = false
 
     fun init(context: Context) {
-        if (!::appContext.isInitialized) appContext = context.applicationContext
-        // Button answers need these even if their screens were never opened
+        if (!::appContext.isInitialized) {
+            appContext = context.applicationContext
+            prefs = appContext.getSharedPreferences("ble", Context.MODE_PRIVATE)
+        }
         StationConfig.init(appContext)
         PourConfig.init(appContext)
         CustomDrink.init(appContext)
-        ButtonConfig.init(appContext)
+    }
+
+    // ---------- Auto-reconnect ----------
+    // Kiosk use: the app reconnects to the last robot by itself, on launch and whenever the
+    // link drops. autoConnect = true makes Android wait until the robot is in range.
+
+    /** Connect to the robot used last time, if there is one and we aren't connected. */
+    fun autoConnect() {
+        if (!::appContext.isInitialized || userDisconnected) return
+        if (!hasPermissions() || !isBluetoothOn()) return
+        if (_state.value != State.Disconnected) return
+        val address = prefs.getString("lastAddress", null) ?: return
+        val device = (try { adapter?.getRemoteDevice(address) } catch (e: IllegalArgumentException) { null }) ?: return
+        _state.value = State.Connecting
+        _connectedName.value = prefs.getString("lastName", null) ?: "robot"
+        info("Reconnecting to ${_connectedName.value}…")
+        gatt = device.connectGatt(appContext, true, gattCallback, BluetoothDevice.TRANSPORT_LE)
+    }
+
+    private fun scheduleReconnect() {
+        if (userDisconnected) return
+        main.postDelayed({ autoConnect() }, 2_000)
     }
 
     val requiredPermissions = arrayOf(
@@ -140,6 +168,7 @@ object RobotBle {
 
     fun connect(found: FoundDevice) {
         if (!hasPermissions()) return
+        userDisconnected = false
         stopScan()
         disconnect(quiet = true)
         _state.value = State.Connecting
@@ -149,6 +178,7 @@ object RobotBle {
     }
 
     fun disconnect(quiet: Boolean = false) {
+        if (!quiet) userDisconnected = true
         gatt?.let {
             if (hasPermissions()) { it.disconnect(); it.close() }
             if (!quiet) info("Disconnected")
@@ -159,6 +189,7 @@ object RobotBle {
         writing = false
         if (_state.value != State.Scanning) _state.value = State.Disconnected
         if (!quiet) _connectedName.value = null
+        if (!quiet) RobotSession.onDisconnected()
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -174,6 +205,8 @@ object RobotBle {
                         writeQueue.clear(); writing = false
                         _state.value = State.Disconnected
                         _connectedName.value = null
+                        RobotSession.onDisconnected()
+                        scheduleReconnect()
                     }
                 }
             }
@@ -246,6 +279,10 @@ object RobotBle {
         if (_state.value == State.Connected) return
         _state.value = State.Connected
         info("Connected to ${_connectedName.value ?: "robot"}")
+        // Remember it, so the app reconnects by itself next time
+        gatt?.device?.let { d ->
+            prefs.edit().putString("lastAddress", d.address).putString("lastName", _connectedName.value).apply()
+        }
     }
 
     private fun onBytes(bytes: ByteArray) {
@@ -257,8 +294,7 @@ object RobotBle {
             rxBuffer.delete(0, i + 1)
             if (line.isNotEmpty()) {
                 add('<', line)
-                // "EVENT BUTTON n" from the robot's button: answer with the chosen command
-                ButtonConfig.onRobotLine(line, log = ::info, send = { send(it) })
+                RobotSession.onLine(line)
             }
         }
     }
