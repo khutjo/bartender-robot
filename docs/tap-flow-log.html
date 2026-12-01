@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Flow Log</title>
+<style>
+:root{
+  --bg:#f6f5f2; --card:#ffffff; --ink:#1d1d1b; --muted:#6b6a66; --line:#dddbd5;
+  --accent:#7a3cc7; --good:#1f7a4a; --warn:#b5651d; --field:#fbfaf8;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#151514; --card:#1f1f1d; --ink:#ecebe7; --muted:#9c9a94; --line:#33322f;
+    --accent:#b48af0; --good:#5cc28d; --warn:#e3a35e; --field:#262624;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#151514; --card:#1f1f1d; --ink:#ecebe7; --muted:#9c9a94; --line:#33322f;
+  --accent:#b48af0; --good:#5cc28d; --warn:#e3a35e; --field:#262624;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 18px}
+.how{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:18px}
+.how ol{margin:6px 0 0;padding-left:20px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.tap{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tap h2{font-size:16px;margin:0 0 2px;display:flex;justify-content:space-between;align-items:baseline}
+.tap h2 span{font-size:12px;font-weight:400;color:var(--muted)}
+.ref{font-size:12px;color:var(--muted);margin-bottom:8px}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;font-weight:600;padding:4px 4px}
+td{padding:3px 4px;vertical-align:middle}
+td.rate{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;text-align:right;white-space:nowrap}
+input{width:100%;min-width:0;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 7px;font:inherit;font-variant-numeric:tabular-nums}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.cmd{font-size:12px;white-space:nowrap}
+.result{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.result b{font-size:18px}
+.result .note{font-size:12px;color:var(--muted)}
+.result .warn{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 8px}
+button{font:inherit;background:var(--accent);color:#fff;border:0;border-radius:7px;padding:8px 14px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+textarea{width:100%;min-height:170px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.4 ui-monospace,Consolas,monospace}
+.saved{font-size:12px;color:var(--good)}
+.target{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.target input{width:90px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tap flow log</h1>
+  <p class="sub">Three pours per tap with growing times. Weigh each one and the page works out the flow rate.</p>
+
+  <div class="how">
+    <b>How</b>
+    <ol>
+      <li>Put the cup on the gantry and send <code>GT 1</code> to go to tap 1.</li>
+      <li>Tare the scale with the empty cup, send the command shown on the row (e.g. <code>T 1 1200</code>), weigh it and type the grams.</li>
+      <li>Empty the cup and do the next row. You can change the ms on any row.</li>
+      <li>When the taps are done, press <b>Copy results</b> and paste them into the chat.</li>
+    </ol>
+  </div>
+
+  <div class="grid" id="taps"></div>
+
+  <div class="bar">
+    <div class="target">Check: ms for <input id="target" type="number" min="1" step="1" value="25"> g on each tap</div>
+  </div>
+  <div id="targetOut" class="ref"></div>
+
+  <div class="bar">
+    <button id="copy">Copy results</button>
+    <button id="clear" class="ghost">Clear all</button>
+    <span class="saved" id="saved"></span>
+  </div>
+  <textarea id="out" readonly></textarea>
+</main>
+
+<script>
+// kk's first test (2026-11-27): one 1200 ms pour per tap
+const FIRST = [31, 11, 13, 10, 17, 10];
+const FIRST_MS = 1200;
+const DEFAULT_MS = [1200, 2400, 3600];
+const TAPS = 6, RUNS = 3, KEY = "tap-flow-log-v1";
+
+let data = load();
+
+function load(){
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+  if (!d || !Array.isArray(d.taps) || d.taps.length !== TAPS) {
+    d = { taps: Array.from({length:TAPS}, () => ({ runs: DEFAULT_MS.map(ms => ({ms, g:""})) })), target: 25 };
+  }
+  return d;
+}
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(data)); flash("Saved in this browser"); } catch(e) {}
+}
+let flashT;
+function flash(t){ const s = document.getElementById("saved"); s.textContent = t; clearTimeout(flashT); flashT = setTimeout(()=>s.textContent="", 1500); }
+
+// Least squares grams = rate * seconds + offset
+function fit(runs){
+  const pts = runs.filter(r => r.ms > 0 && r.g !== "" && !isNaN(parseFloat(r.g))).map(r => [r.ms/1000, parseFloat(r.g)]);
+  if (pts.length === 0) return null;
+  if (pts.length === 1) return { rate: pts[0][1]/pts[0][0], offset: 0, n: 1 };
+  const n = pts.length;
+  let sx=0, sy=0, sxx=0, sxy=0;
+  for (const [x,y] of pts){ sx+=x; sy+=y; sxx+=x*x; sxy+=x*y; }
+  const den = n*sxx - sx*sx;
+  if (Math.abs(den) < 1e-9) return { rate: sy/sx, offset: 0, n };
+  const rate = (n*sxy - sx*sy)/den;
+  const offset = (sy - rate*sx)/n;
+  let maxErr = 0;
+  for (const [x,y] of pts) maxErr = Math.max(maxErr, Math.abs(rate*x + offset - y));
+  return { rate, offset, n, maxErr };
+}
+const f1 = v => (Math.round(v*10)/10).toFixed(1);
+const f2 = v => (Math.round(v*100)/100).toFixed(2);
+
+function msFor(f, g){ return Math.max(0, Math.round((g - f.offset)/f.rate*1000)); }
+
+function render(){
+  const root = document.getElementById("taps");
+  root.innerHTML = "";
+  data.taps.forEach((t, i) => {
+    const n = i + 1;
+    const card = document.createElement("div");
+    card.className = "tap";
+    card.innerHTML = `
+      <h2>Tap ${n} <span>Dispenser ${n <= 3 ? 1 : 2}</span></h2>
+      <div class="ref">First test: ${FIRST[i]} g in ${FIRST_MS} ms = ${f1(FIRST[i]/FIRST_MS*1000)} g/s</div>
+      <table>
+        <thead><tr><th>Run</th><th>ms</th><th>grams</th><th style="text-align:right">g/s</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="result"></div>`;
+    const tb = card.querySelector("tbody");
+    t.runs.forEach((r, k) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${k+1}<div class="cmd"><code>T ${n} ${r.ms}</code></div></td>
+        <td><input type="number" min="0" step="100" value="${r.ms}" aria-label="Tap ${n} run ${k+1} ms"></td>
+        <td><input type="number" min="0" step="0.1" value="${r.g}" placeholder="g" aria-label="Tap ${n} run ${k+1} grams"></td>
+        <td class="rate"></td>`;
+      const [msIn, gIn] = tr.querySelectorAll("input");
+      msIn.addEventListener("input", () => { r.ms = parseInt(msIn.value) || 0; tr.querySelector("code").textContent = `T ${n} ${r.ms}`; update(); save(); });
+      gIn.addEventListener("input", () => { r.g = gIn.value; update(); save(); });
+      tb.appendChild(tr);
+    });
+    root.appendChild(card);
+  });
+  document.getElementById("target").value = data.target;
+  update();
+}
+
+function update(){
+  const cards = document.querySelectorAll(".tap");
+  const target = parseFloat(data.target) || 0;
+  const lines = [];
+  const rates = [], offsets = [];
+  const tlines = [];
+  data.taps.forEach((t, i) => {
+    const card = cards[i];
+    card.querySelectorAll("tbody tr").forEach((tr, k) => {
+      const r = t.runs[k], g = parseFloat(r.g);
+      tr.querySelector(".rate").textContent = (r.ms > 0 && !isNaN(g)) ? f1(g/r.ms*1000) : "";
+    });
+    const f = fit(t.runs);
+    const res = card.querySelector(".result");
+    const runText = t.runs.map(r => `${r.ms} ms = ${r.g === "" ? "?" : r.g} g`).join(", ");
+    if (!f || f.rate <= 0) {
+      res.innerHTML = `<span class="note">Type the grams to see the flow rate.</span>`;
+      lines.push(`T${i+1}: ${runText}`);
+      rates.push(null); offsets.push(null);
+      return;
+    }
+    const drift = Math.abs(f.rate - FIRST[i]/FIRST_MS*1000) / (FIRST[i]/FIRST_MS*1000) * 100;
+    let note = f.n === 1 ? "One run only: offset assumed 0." :
+      `Offset ${f1(f.offset)} g (opening/closing). Fit is off by up to ${f1(f.maxErr)} g.`;
+    const warn = f.n > 1 && f.maxErr > 2 ? `<div class="note warn">Runs don't line up well, maybe redo one.</div>` : "";
+    res.innerHTML = `<b>${f2(f.rate)} g/s</b> <span class="note">vs first test ${f1(FIRST[i]/FIRST_MS*1000)} (${f1(drift)}% diff)</span>
+      <div class="note">${note}</div>${warn}
+      ${target > 0 ? `<div class="note">${target} g = ${msFor(f, target)} ms</div>` : ""}`;
+    lines.push(`T${i+1}: ${runText} -> ${f2(f.rate)} g/s, offset ${f1(f.offset)} g`);
+    rates.push(f.rate); offsets.push(f.offset);
+    if (target > 0) tlines.push(`T${i+1} ${msFor(f, target)} ms`);
+  });
+  document.getElementById("targetOut").textContent = tlines.length ? `${target} g: ` + tlines.join(" · ") : "";
+  const cfg = rates.some(r => r !== null) ? [
+    "",
+    "constexpr float TAP_G_PER_S[]  = { " + rates.map(r => r === null ? "?" : f2(r)).join(", ") + " };",
+    "constexpr float TAP_G_OFFSET[] = { " + offsets.map(o => o === null ? "?" : f1(o)).join(", ") + " };"
+  ] : [];
+  document.getElementById("out").value = ["TAP FLOW LOG", ...lines, ...cfg].join("\n");
+}
+
+document.getElementById("target").addEventListener("input", e => { data.target = e.target.value; update(); save(); });
+document.getElementById("copy").addEventListener("click", async () => {
+  const ta = document.getElementById("out");
+  try { await navigator.clipboard.writeText(ta.value); flash("Copied"); }
+  catch(e) { ta.select(); try { document.execCommand("copy"); flash("Copied"); } catch(_) { flash("Select the text and copy it"); } }
+});
+document.getElementById("clear").addEventListener("click", () => {
+  if (!confirm("Clear all runs?")) return;
+  try { localStorage.removeItem(KEY); } catch(e) {}
+  data = load(); render();
+});
+render();
+</script>
+</body>
+</html>

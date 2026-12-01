@@ -1,0 +1,293 @@
+{
+  "units": "ml",
+  "notes": "Robot pours no ice. Pour order: spirits and lime cordial first, then juices, carbonated mixers last.",
+  "slots": [
+    {
+      "id": "L1",
+      "type": "spirit",
+      "name": "Gin",
+      "fixed": true
+    },
+    {
+      "id": "L2",
+      "type": "spirit",
+      "name": "Vodka"
+    },
+    {
+      "id": "L3",
+      "type": "spirit",
+      "name": "White rum"
+    },
+    {
+      "id": "L4",
+      "type": "spirit",
+      "name": "Brandy"
+    },
+    {
+      "id": "M1",
+      "type": "mixer",
+      "name": "Tonic water",
+      "fixed": true
+    },
+    {
+      "id": "M2",
+      "type": "mixer",
+      "name": "Cola"
+    },
+    {
+      "id": "M3",
+      "type": "mixer",
+      "name": "Ginger beer"
+    },
+    {
+      "id": "M4",
+      "type": "mixer",
+      "name": "Cranberry juice"
+    },
+    {
+      "id": "M5",
+      "type": "mixer",
+      "name": "Orange juice"
+    },
+    {
+      "id": "M6",
+      "type": "mixer",
+      "name": "Lime cordial"
+    }
+  ],
+  "drinks": [
+    {
+      "id": 1,
+      "key": "gin_tonic",
+      "name": "Gin & Tonic",
+      "group": "Gin",
+      "pour": {
+        "L1": 50,
+        "M1": 150
+      },
+      "image": "drink_gin_tonic"
+    },
+    {
+      "id": 2,
+      "key": "cranberry_gt",
+      "name": "Cranberry G&T",
+      "group": "Gin",
+      "pour": {
+        "L1": 50,
+        "M4": 40,
+        "M1": 110
+      },
+      "image": "drink_cranberry_gt"
+    },
+    {
+      "id": 3,
+      "key": "gin_buck",
+      "name": "Gin Buck",
+      "group": "Gin",
+      "pour": {
+        "L1": 50,
+        "M6": 10,
+        "M3": 140
+      },
+      "image": "drink_gin_buck"
+    },
+    {
+      "id": 4,
+      "key": "gimlet",
+      "name": "Gimlet",
+      "group": "Gin",
+      "pour": {
+        "L1": 50,
+        "M6": 25
+      },
+      "image": "drink_gimlet"
+    },
+    {
+      "id": 5,
+      "key": "orange_blossom",
+      "name": "Orange Blossom",
+      "group": "Gin",
+      "pour": {
+        "L1": 50,
+        "M5": 120
+      },
+      "image": "drink_orange_blossom"
+    },
+    {
+      "id": 6,
+      "key": "vodka_tonic",
+      "name": "Vodka Tonic",
+      "group": "Vodka",
+      "pour": {
+        "L2": 50,
+        "M1": 150
+      },
+      "image": "drink_vodka_tonic"
+    },
+    {
+      "id": 7,
+      "key": "moscow_mule",
+      "name": "Moscow Mule",
+      "group": "Vodka",
+      "pour": {
+        "L2": 50,
+        "M6": 15,
+        "M3": 140
+      },
+      "image": "drink_moscow_mule"
+    },
+    {
+      "id": 8,
+      "key": "screwdriver",
+      "name": "Screwdriver",
+      "group": "Vodka",
+      "pour": {
+        "L2": 50,
+        "M5": 150
+      },
+      "image": "drink_screwdriver"
+    },
+    {
+      "id": 9,
+      "key": "cape_codder",
+      "name": "Cape Codder",
+      "group": "Vodka",
+      "pour": {
+        "L2": 50,
+        "M6": 10,
+        "M4": 140
+      },
+      "image": "drink_cape_codder"
+    },
+    {
+      "id": 10,
+      "key": "madras",
+      "name": "Madras",
+      "group": "Vodka",
+      "pour": {
+        "L2": 50,
+        "M4": 90,
+        "M5": 60
+      },
+      "image": "drink_madras"
+    },
+    {
+      "id": 11,
+      "key": "vodka_cola",
+      "name": "Vodka & Cola",
+      "group": "Vodka",
+      "pour": {
+        "L2": 50,
+        "M2": 150
+      },
+      "image": "drink_vodka_cola"
+    },
+    {
+      "id": 12,
+      "key": "cuba_libre",
+      "name": "Cuba Libre",
+      "group": "Rum",
+      "pour": {
+        "L3": 50,
+        "M6": 10,
+        "M2": 140
+      },
+      "image": "drink_cuba_libre"
+    },
+    {
+      "id": 13,
+      "key": "rum_ginger",
+      "name": "Rum & Ginger",
+      "group": "Rum",
+      "pour": {
+        "L3": 50,
+        "M6": 10,
+        "M3": 140
+      },
+      "image": "drink_rum_ginger"
+    },
+    {
+      "id": 14,
+      "key": "rum_punch",
+      "name": "Rum Punch",
+      "group": "Rum",
+      "pour": {
+        "L3": 50,
+        "M6": 15,
+        "M5": 70,
+        "M4": 50
+      },
+      "image": "drink_rum_punch"
+    },
+    {
+      "id": 15,
+      "key": "brandy_coke",
+      "name": "Brandy & Coke",
+      "group": "Brandy",
+      "pour": {
+        "L4": 50,
+        "M2": 150
+      },
+      "image": "drink_brandy_coke"
+    },
+    {
+      "id": 16,
+      "key": "brandy_ginger",
+      "name": "Brandy & Ginger",
+      "group": "Brandy",
+      "pour": {
+        "L4": 50,
+        "M3": 150
+      },
+      "image": "drink_brandy_ginger"
+    },
+    {
+      "id": 17,
+      "key": "robot_punch",
+      "name": "Robot Punch",
+      "group": "House",
+      "pour": {
+        "L2": 25,
+        "L3": 25,
+        "M6": 15,
+        "M5": 80,
+        "M4": 70
+      },
+      "image": "drink_robot_punch"
+    },
+    {
+      "id": 18,
+      "key": "ginger_cooler",
+      "name": "Ginger Lime Cooler",
+      "group": "Alcohol-free",
+      "pour": {
+        "M6": 20,
+        "M3": 170
+      },
+      "image": "drink_ginger_cooler"
+    },
+    {
+      "id": 19,
+      "key": "cranberry_fizz",
+      "name": "Cranberry Fizz",
+      "group": "Alcohol-free",
+      "pour": {
+        "M6": 10,
+        "M4": 100,
+        "M1": 90
+      },
+      "image": "drink_cranberry_fizz"
+    },
+    {
+      "id": 20,
+      "key": "sunset_cooler",
+      "name": "Sunset Cooler",
+      "group": "Alcohol-free",
+      "pour": {
+        "M5": 120,
+        "M4": 70
+      },
+      "image": "drink_sunset_cooler"
+    }
+  ]
+}
