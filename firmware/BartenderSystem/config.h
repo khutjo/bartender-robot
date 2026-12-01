@@ -297,14 +297,18 @@ constexpr unsigned long BREATHE_PERIOD_MS = 3000;  // one slow in-out of the idl
 
 // ---------- Button (front of the robot) ----------
 // Push button between D32 (AUX-4, next to GND) and GND, internal pull-up.
-// 1, 2 or 3 quick presses send "EVENT BUTTON n" to the app (and USB);
-// the app decides what each one does (e.g. send DEMO).
-// Presses are only seen while the robot is waiting for a command.
+// The firmware handles it (Button.h); the app only hears about it:
+//   idle: triple press runs DEMO ("EVENT DEMO"); 1 or 2 presses do nothing
+//   pouring (MK): press = stop this ingredient now, next one
+//                 ("EVENT SKIP T4 2310" = tap 4 stopped after 2310 ms hold)
+//   long press during a drink = abort, glass to the front ("EVENT ABORT")
+//   DEMO running: any press stops the show after the current move
 #define BUTTON_ENABLED      true
 #define BUTTON_PIN          32      // AUX-4, next to its GND pin
 #define BUTTON_DEBOUNCE_MS  30
 #define BUTTON_GAP_MS       450     // a press later than this after the last one starts a new count
 #define BUTTON_MAX_PRESSES  3
+#define BUTTON_LONG_MS      1500    // held this long during a drink = abort
 
 // ---------- Demo show (DEMO command) ----------
 // No taps or servos: both dispensers spin through their slots while the
