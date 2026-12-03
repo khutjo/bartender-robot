@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Main app theme. Dark window background so there is no white flash after the splash. -->
-    <style name="Theme.Bartender" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/bar_navy</item>
+    <!-- Main app theme. White window background to match the sunlight-readable screens. -->
+    <style name="Theme.Bartender" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/white</item>
     </style>
 
     <!-- Launch theme used by the SplashScreen API, swapped for Theme.Bartender in MainActivity. -->

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kristel.bartender.ui.theme.Bar
 import com.kristel.bartender.ui.theme.BartenderTheme
 
 /** Choose which liquid is loaded in each optic and dispenser tap. */
@@ -46,7 +47,7 @@ class SystemSetupActivity : ComponentActivity() {
         StationConfig.init(this)
         PourConfig.init(this)
         enableEdgeToEdge()
-        hideSystemBars()
+        applyKiosk()
         setContent {
             BartenderTheme {
                 SystemSetupScreen(onBack = { finish() })
@@ -60,10 +61,10 @@ class SystemSetupActivity : ComponentActivity() {
     }
 }
 
-private val SetupPanel = Color(0xCC0A1626)
-private val SetupAccent = Color(0xFF3FD4FF)
-private val SetupAmber = Color(0xFFE8A33D)
-private val SetupDim = Color.White.copy(alpha = 0.6f)
+private val SetupPanel = Bar.Surface
+private val SetupAccent = Bar.Accent
+private val SetupAmber = Bar.Warn
+private val SetupDim = Bar.Muted
 
 @Composable
 fun SystemSetupScreen(onBack: () -> Unit) {
@@ -78,18 +79,18 @@ fun SystemSetupScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF010F20))
+            .background(Bar.Bg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ Back", color = SetupAccent) }
-            Text("System setup", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("System setup", color = Bar.Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(16.dp))
             Text(
                 "$available of ${DRINKS.size} drinks can be made",
-                color = if (available == DRINKS.size) Color(0xFF3DDC84) else SetupAmber,
+                color = if (available == DRINKS.size) Bar.Good else SetupAmber,
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = { StationConfig.resetToDefaults() }) { Text("Reset to defaults", color = SetupDim) }
@@ -111,12 +112,15 @@ fun SystemSetupScreen(onBack: () -> Unit) {
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(group, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(group, color = Bar.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text(
                         if (group == "Optics") "Servo optics, for spirits"
                         else "Gravity taps, for mixers. Offset adds grams to every pour from that tap.",
                         color = SetupDim, fontSize = 12.sp
                     )
+                    if (group == "Optics") {
+                        ShotSizeRow(pourCfg.mlPerShot) { PourConfig.set(pourCfg.copy(mlPerShot = it)) }
+                    }
                     stations.forEach { st ->
                         StationPicker(
                             station = st,
@@ -154,10 +158,10 @@ private fun StationPicker(station: Station, liquid: Liquid?, isDuplicate: Boolea
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.07f))
+                .background(Bar.Bg)
                 .border(
                     1.dp,
-                    if (isDuplicate) SetupAmber else Color.White.copy(alpha = 0.12f),
+                    if (isDuplicate) SetupAmber else Bar.Line,
                     RoundedCornerShape(12.dp)
                 )
                 .clickable { open = true }
@@ -168,7 +172,7 @@ private fun StationPicker(station: Station, liquid: Liquid?, isDuplicate: Boolea
                 Text("${station.label}  (${station.code})", color = SetupDim, fontSize = 12.sp)
                 Text(
                     liquid?.label ?: "Empty",
-                    color = if (liquid == null) SetupDim else Color.White,
+                    color = if (liquid == null) SetupDim else Bar.Ink,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -221,5 +225,16 @@ private fun TapOffsetRow(grams: Int, onChange: (Int) -> Unit) {
         if (grams != 0) {
             TextButton(onClick = { onChange(0) }) { Text("Reset", color = SetupDim, fontSize = 12.sp) }
         }
+    }
+}
+
+/** ml one optic pull gives (kk measured 50). Used to turn recipe ml into pulls. */
+@Composable
+private fun ShotSizeRow(ml: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text("One optic pull", color = SetupDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onChange(ml - 5) }, enabled = ml > 5) { Text("−", color = SetupAccent, fontSize = 20.sp) }
+        Text("$ml ml", color = Bar.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        TextButton(onClick = { onChange(ml + 5) }, enabled = ml < 100) { Text("+", color = SetupAccent, fontSize = 20.sp) }
     }
 }

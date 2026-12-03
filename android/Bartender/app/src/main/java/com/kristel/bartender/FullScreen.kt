@@ -16,3 +16,18 @@ fun Activity.hideSystemBars() {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 }
+
+/**
+ * Kiosk mode for the event, on every screen: the screen never sleeps, runs at full brightness
+ * (this window only, the phone's own setting is untouched), and the app shows on top of the
+ * lock screen if the phone locks anyway. Call from onCreate.
+ */
+fun Activity.applyKiosk() {
+    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    window.attributes = window.attributes.apply {
+        screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+    }
+    setShowWhenLocked(true)
+    setTurnScreenOn(true)
+    hideSystemBars()
+}

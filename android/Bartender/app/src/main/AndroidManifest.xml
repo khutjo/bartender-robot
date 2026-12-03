@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Kiosk: lets Settings ask to keep the app out of battery saving, so Bluetooth stays connected -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature
         android:name="android.hardware.bluetooth_le"
         android:required="true" />
@@ -40,11 +42,10 @@
             android:screenOrientation="sensorLandscape"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".ButtonSettingsActivity"
+            android:name=".GlassSetupActivity"
             android:exported="false"
-            android:label="Robot button"
-            android:screenOrientation="sensorLandscape"
-            android:windowSoftInputMode="adjustResize" />
+            android:label="Glass setup"
+            android:screenOrientation="sensorLandscape" />
         <activity
             android:name=".CustomDrinkActivity"
             android:exported="false"

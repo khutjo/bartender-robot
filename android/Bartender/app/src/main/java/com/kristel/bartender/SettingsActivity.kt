@@ -1,7 +1,10 @@
 package com.kristel.bartender
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kristel.bartender.ui.theme.Bar
 import com.kristel.bartender.ui.theme.BartenderTheme
 
 /** Robot settings: connect over Bluetooth (BLE) and send commands by hand. */
@@ -62,7 +66,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         RobotBle.init(this)
         enableEdgeToEdge()
-        hideSystemBars()
+        applyKiosk()
         setContent {
             BartenderTheme {
                 SettingsScreen(onBack = { finish() })
@@ -81,10 +85,10 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
-private val Panel = Color(0xCC0A1626)
-private val Accent = Color(0xFF3FD4FF)
-private val Amber = Color(0xFFE8A33D)
-private val Dim = Color.White.copy(alpha = 0.6f)
+private val Panel = Bar.Surface
+private val Accent = Bar.Accent
+private val Amber = Bar.Warn
+private val Dim = Bar.Muted
 
 /** One-tap commands for the Mega firmware (see BartenderSystem). */
 private val QUICK_COMMANDS = listOf(
@@ -94,6 +98,7 @@ private val QUICK_COMMANDS = listOf(
     "PR" to "Present",
     "LT" to "LED test",
     "TC" to "Close taps",
+    "DEMO" to "Demo show",
     "IDLE" to "Idle",
     "OFF" to "Motors off",
 )
@@ -124,7 +129,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF010F20))
+            .background(Bar.Bg)
     ) {
         Row(
             modifier = Modifier
@@ -145,37 +150,38 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onBack) { Text("‹ Back", color = Accent) }
                     Spacer(Modifier.width(4.dp))
-                    Text("Robot connection", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Robot connection", color = Bar.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
                 StatusRow(state, connectedName)
                 OutlinedButton(
                     onClick = { context.startActivity(Intent(context, SystemSetupActivity::class.java)) },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("System setup: liquids in each optic and tap", color = Color.White) }
+                ) { Text("System setup: liquids in each optic and tap", color = Bar.Ink) }
                 OutlinedButton(
-                    onClick = { context.startActivity(Intent(context, ButtonSettingsActivity::class.java)) },
+                    onClick = { context.startActivity(Intent(context, GlassSetupActivity::class.java)) },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Robot button: single, double, triple press", color = Color.White) }
+                ) { Text("Glass setup: measure the event glass", color = Bar.Ink) }
+                KioskTools()
 
                 when (state) {
                     RobotBle.State.Connected -> OutlinedButton(
                         onClick = { RobotBle.disconnect() },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Disconnect", color = Color.White) }
+                    ) { Text("Disconnect", color = Bar.Ink) }
 
                     RobotBle.State.Scanning -> OutlinedButton(
                         onClick = { RobotBle.stopScan() },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Stop scanning", color = Color.White) }
+                    ) { Text("Stop scanning", color = Bar.Ink) }
 
                     RobotBle.State.Connecting -> OutlinedButton(
                         onClick = { RobotBle.disconnect() },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Cancel", color = Color.White) }
+                    ) { Text("Cancel", color = Bar.Ink) }
 
                     RobotBle.State.Disconnected -> Button(
                         onClick = { scan() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF01202C)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bar.OnAccent),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Scan for robot", fontWeight = FontWeight.Bold) }
                 }
@@ -196,13 +202,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = if (isRobot) 0.14f else 0.06f))
+                                    .background(if (isRobot) Bar.Accent.copy(alpha = 0.12f) else Bar.Bg)
                                     .clickable(enabled = state != RobotBle.State.Connecting) { RobotBle.connect(d) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(d.name, color = if (isRobot) Accent else Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(d.name, color = if (isRobot) Accent else Bar.Ink, fontWeight = FontWeight.SemiBold)
                                     Text(d.address, color = Dim, fontSize = 12.sp)
                                 }
                                 Text("${d.rssi} dBm", color = Dim, fontSize = 12.sp)
@@ -225,11 +231,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Commands", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("Commands", color = Bar.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Button(
                         onClick = { RobotBle.send("X") },
                         enabled = state == RobotBle.State.Connected,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD7263D), contentColor = Color.White)
+                        colors = ButtonDefaults.buttonColors(containerColor = Bar.Danger, contentColor = Bar.OnAccent)
                     ) { Text("STOP", fontWeight = FontWeight.Bold) }
                 }
                 FlowRow(
@@ -240,7 +246,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         OutlinedButton(
                             onClick = { RobotBle.send(cmd) },
                             enabled = state == RobotBle.State.Connected
-                        ) { Text(label, color = if (state == RobotBle.State.Connected) Color.White else Dim) }
+                        ) { Text(label, color = if (state == RobotBle.State.Connected) Bar.Ink else Dim) }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -251,7 +257,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { sendTyped() }),
-                        textStyle = TextStyle(color = Color.White, fontFamily = FontFamily.Monospace),
+                        textStyle = TextStyle(color = Bar.Ink, fontFamily = FontFamily.Monospace),
                         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, cursorColor = Accent),
                         modifier = Modifier.weight(1f)
                     )
@@ -259,7 +265,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Button(
                         onClick = { sendTyped() },
                         enabled = state == RobotBle.State.Connected && command.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Color(0xFF1A1208))
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Bar.OnAccent)
                     ) { Text("Send", fontWeight = FontWeight.Bold) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -275,15 +281,15 @@ fun SettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun StatusRow(state: RobotBle.State, name: String?) {
     val (color, text) = when (state) {
-        RobotBle.State.Connected -> Color(0xFF3DDC84) to "Connected to ${name ?: "robot"}"
+        RobotBle.State.Connected -> Bar.Good to "Connected to ${name ?: "robot"}"
         RobotBle.State.Connecting -> Amber to "Connecting to ${name ?: "robot"}…"
         RobotBle.State.Scanning -> Accent to "Scanning…"
-        RobotBle.State.Disconnected -> Color(0xFF8A96A3) to "Not connected"
+        RobotBle.State.Disconnected -> Bar.Danger to "Not connected"
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(8.dp))
-        Text(text, color = Color.White)
+        Text(text, color = Bar.Ink)
     }
 }
 
@@ -296,13 +302,13 @@ private fun LogView(log: List<RobotBle.LogLine>, modifier: Modifier = Modifier) 
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(Bar.Bg)
             .padding(10.dp)
     ) {
         items(log) { line ->
             val color = when (line.dir) {
-                '>' -> Amber
-                '<' -> Color(0xFFBFEFFF)
+                '>' -> Bar.Accent
+                '<' -> Bar.Ink
                 else -> Dim
             }
             Text(
@@ -313,4 +319,26 @@ private fun LogView(log: List<RobotBle.LogLine>, modifier: Modifier = Modifier) 
             )
         }
     }
+}
+
+/** Kiosk helpers: battery exemption (keeps Bluetooth alive) and unlocking Make Drink if it ever sticks. */
+@Composable
+private fun KioskTools() {
+    val context = LocalContext.current
+    val pm = context.getSystemService(PowerManager::class.java)
+    val exempt = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+    if (!exempt) {
+        OutlinedButton(
+            onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName))
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Keep Bluetooth on: allow battery exemption", color = Bar.Ink) }
+    }
+    OutlinedButton(
+        onClick = { RobotSession.reset() },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Unlock Make Drink (if stuck)", color = Bar.Ink) }
 }
